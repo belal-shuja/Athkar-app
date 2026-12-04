@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'main.dart';
 import 'reading_and_list.dart';
 
@@ -42,7 +43,7 @@ class HomeScreen extends StatelessWidget {
           body: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              // بطاقة ملخص اليوم السريعة
+              // بطاقة ملخص اليوم السريعة (نسبة الإنجاز + العدد)
               Card(
                 elevation: 0,
                 shape: RoundedRectangleBorder(
@@ -56,19 +57,31 @@ class HomeScreen extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'تسبيحات اليوم',
+                            'إنجاز اليوم',
                             style: Theme.of(context).textTheme.titleMedium,
                           ),
                           const SizedBox(height: 6),
-                          Text(
-                            '${appState.todayCount} ذكر',
-                            style: Theme.of(context)
-                                .textTheme
-                                .headlineMedium
-                                ?.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                  color: Theme.of(context).colorScheme.primary,
-                                ),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.baseline,
+                            textBaseline: TextBaseline.alphabetic,
+                            children: [
+                              Text(
+                                '${appState.todayPercent}%',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .headlineMedium
+                                    ?.copyWith(
+                                      fontWeight: FontWeight.bold,
+                                      color:
+                                          Theme.of(context).colorScheme.primary,
+                                    ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                '(${appState.todayCount} / ${appState.dailyTarget})',
+                                style: Theme.of(context).textTheme.bodyMedium,
+                              ),
+                            ],
                           ),
                         ],
                       ),
@@ -166,7 +179,7 @@ class HomeScreen extends StatelessWidget {
               // بطاقة إدارة وترتيب الأذكار
               _CategoryCard(
                 title: 'إدارة وترتيب الأذكار',
-                subtitle: 'تقديم وتأخير الأذكار وإضافة أدعية جديدة',
+                subtitle: 'تعديل وترتيب الأذكار وإضافة أدعية جديدة',
                 icon: Icons.reorder_rounded,
                 color: Theme.of(context).colorScheme.primary,
                 onTap: () {
@@ -228,7 +241,7 @@ class _CategoryCard extends StatelessWidget {
 }
 
 // ==========================================
-// 2. شاشة الإحصائيات (StatsScreen)
+// 2. شاشة الإحصائيات (StatsScreen) بالنسب المئوية
 // ==========================================
 class StatsScreen extends StatelessWidget {
   final AzkariAppState appState;
@@ -240,7 +253,7 @@ class StatsScreen extends StatelessWidget {
       listenable: appState,
       builder: (context, _) {
         return Scaffold(
-          appBar: AppBar(title: const Text('إحصائيات الأذكار')),
+          appBar: AppBar(title: const Text('إحصائيات الإنجاز')),
           body: GridView.count(
             crossAxisCount: 2,
             padding: const EdgeInsets.all(16),
@@ -248,21 +261,29 @@ class StatsScreen extends StatelessWidget {
             crossAxisSpacing: 12,
             children: [
               _StatBox(
-                  label: 'اليوم',
-                  value: appState.todayCount,
-                  icon: Icons.today),
+                label: 'اليوم',
+                percent: appState.todayPercent,
+                count: appState.todayCount,
+                icon: Icons.today,
+              ),
               _StatBox(
-                  label: 'آخر 7 أيام',
-                  value: appState.weekCount,
-                  icon: Icons.date_range),
+                label: 'آخر 7 أيام',
+                percent: appState.weekPercent,
+                count: appState.weekCount,
+                icon: Icons.date_range,
+              ),
               _StatBox(
-                  label: 'هذا الشهر',
-                  value: appState.monthCount,
-                  icon: Icons.calendar_month),
+                label: 'هذا الشهر',
+                percent: appState.monthPercent,
+                count: appState.monthCount,
+                icon: Icons.calendar_month,
+              ),
               _StatBox(
-                  label: 'هذا العام',
-                  value: appState.yearCount,
-                  icon: Icons.auto_graph),
+                label: 'هذا العام',
+                percent: appState.yearPercent,
+                count: appState.yearCount,
+                icon: Icons.auto_graph,
+              ),
             ],
           ),
         );
@@ -273,11 +294,16 @@ class StatsScreen extends StatelessWidget {
 
 class _StatBox extends StatelessWidget {
   final String label;
-  final int value;
+  final int percent;
+  final int count;
   final IconData icon;
 
-  const _StatBox(
-      {required this.label, required this.value, required this.icon});
+  const _StatBox({
+    required this.label,
+    required this.percent,
+    required this.count,
+    required this.icon,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -289,17 +315,26 @@ class _StatBox extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, size: 32, color: Theme.of(context).colorScheme.primary),
-            const SizedBox(height: 10),
+            Icon(icon, size: 30, color: Theme.of(context).colorScheme.primary),
+            const SizedBox(height: 8),
             Text(
-              '$value',
-              style: Theme.of(context)
-                  .textTheme
-                  .headlineMedium
-                  ?.copyWith(fontWeight: FontWeight.bold),
+              '$percent%',
+              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
             ),
             const SizedBox(height: 4),
-            Text(label, style: Theme.of(context).textTheme.bodyMedium),
+            Text(label,
+                style: Theme.of(context)
+                    .textTheme
+                    .titleSmall
+                    ?.copyWith(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 2),
+            Text(
+              '($count تسبيحة)',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
           ],
         ),
       ),
@@ -314,65 +349,100 @@ class ManageCustomDuasScreen extends StatelessWidget {
   final AzkariAppState appState;
   const ManageCustomDuasScreen({super.key, required this.appState});
 
-  void _showAddOrEditDialog(BuildContext context, {DhikrItem? existing}) {
+  void _showAddOrEditDialog(
+    BuildContext context, {
+    required String initialCategory,
+    DhikrItem? existing,
+  }) {
     final textCtrl = TextEditingController(text: existing?.text ?? '');
     final repeatCtrl =
         TextEditingController(text: (existing?.repeat ?? 1).toString());
+    String selectedCategory = initialCategory;
 
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(existing == null ? 'إضافة دعاء جديد' : 'تعديل الدعاء'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: textCtrl,
-              maxLines: 4,
-              decoration: const InputDecoration(
-                labelText: 'نص الدعاء أو الذكر',
-                border: OutlineInputBorder(),
-              ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text(existing == null ? 'إضافة دعاء أو ذكر' : 'تعديل الذكر'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (existing == null) ...[
+                  DropdownButtonFormField<String>(
+                    value: selectedCategory,
+                    decoration: const InputDecoration(
+                      labelText: 'القائمة (أين يُضاف؟)',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: const [
+                      DropdownMenuItem(
+                          value: 'morning', child: Text('أذكار الصباح')),
+                      DropdownMenuItem(
+                          value: 'evening', child: Text('أذكار المساء')),
+                      DropdownMenuItem(
+                          value: 'custom', child: Text('أدعيتي الخاصة')),
+                    ],
+                    onChanged: (val) {
+                      if (val != null) {
+                        setDialogState(() => selectedCategory = val);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                TextField(
+                  controller: textCtrl,
+                  maxLines: 4,
+                  decoration: const InputDecoration(
+                    labelText: 'نص الدعاء أو الذكر',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: repeatCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'عدد التكرار',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: repeatCtrl,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'عدد التكرار',
-                border: OutlineInputBorder(),
-              ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('إلغاء')),
+            FilledButton(
+              onPressed: () {
+                final text = textCtrl.text.trim();
+                final rep = int.tryParse(repeatCtrl.text) ?? 1;
+                if (text.isNotEmpty) {
+                  if (existing == null) {
+                    appState.addDhikr(
+                        selectedCategory, text, rep > 0 ? rep : 1);
+                  } else {
+                    appState.editDhikr(
+                        selectedCategory, existing.id, text, rep > 0 ? rep : 1);
+                  }
+                  Navigator.pop(ctx);
+                }
+              },
+              child: const Text('حفظ'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
-          FilledButton(
-            onPressed: () {
-              final text = textCtrl.text.trim();
-              final rep = int.tryParse(repeatCtrl.text) ?? 1;
-              if (text.isNotEmpty) {
-                if (existing == null) {
-                  appState.addCustomDua(text, rep > 0 ? rep : 1);
-                } else {
-                  appState.editCustomDua(existing.id, text, rep > 0 ? rep : 1);
-                }
-                Navigator.pop(ctx);
-              }
-            },
-            child: const Text('حفظ'),
-          ),
-        ],
       ),
     );
   }
 
   Widget _buildReorderableTab({
     required BuildContext context,
+    required String category,
     required List<DhikrItem> items,
     required Function(int, int) onReorder,
-    required bool isCustom,
   }) {
     if (items.isEmpty) {
       return const Center(
@@ -392,7 +462,7 @@ class ManageCustomDuasScreen extends StatelessWidget {
           margin: const EdgeInsets.symmetric(vertical: 5),
           child: ListTile(
             contentPadding:
-                const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             leading: CircleAvatar(
               radius: 14,
               child: Text('${index + 1}', style: const TextStyle(fontSize: 12)),
@@ -410,22 +480,25 @@ class ManageCustomDuasScreen extends StatelessWidget {
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (isCustom) ...[
-                  IconButton(
-                    icon: const Icon(Icons.edit_outlined, size: 20),
-                    onPressed: () =>
-                        _showAddOrEditDialog(context, existing: item),
+                IconButton(
+                  tooltip: 'تعديل',
+                  icon: const Icon(Icons.edit_outlined, size: 20),
+                  onPressed: () => _showAddOrEditDialog(
+                    context,
+                    initialCategory: category,
+                    existing: item,
                   ),
-                  IconButton(
-                    icon: const Icon(Icons.delete_outline,
-                        color: Colors.red, size: 20),
-                    onPressed: () => appState.deleteCustomDua(item.id),
-                  ),
-                ],
+                ),
+                IconButton(
+                  tooltip: 'حذف',
+                  icon: const Icon(Icons.delete_outline,
+                      color: Colors.red, size: 20),
+                  onPressed: () => appState.deleteDhikr(category, item.id),
+                ),
                 ReorderableDragStartListener(
                   index: index,
                   child: const Padding(
-                    padding: EdgeInsets.all(8.0),
+                    padding: EdgeInsets.all(6.0),
                     child: Icon(Icons.drag_handle, color: Colors.grey),
                   ),
                 ),
@@ -444,43 +517,68 @@ class ManageCustomDuasScreen extends StatelessWidget {
       builder: (context, _) {
         return DefaultTabController(
           length: 3,
-          child: Scaffold(
-            appBar: AppBar(
-              title: const Text('إدارة وترتيب الأذكار'),
-              bottom: const TabBar(
-                tabs: [
-                  Tab(text: 'أذكار الصباح'),
-                  Tab(text: 'أذكار المساء'),
-                  Tab(text: 'أدعيتي الخاصة'),
+          child: Builder(
+            builder: (tabContext) => Scaffold(
+              appBar: AppBar(
+                title: const Text('إدارة وترتيب الأذكار'),
+                actions: [
+                  IconButton(
+                    tooltip: 'نسخ كود الأذكار (JSON) لتضمينه في التطبيق',
+                    icon: const Icon(Icons.copy_all_rounded),
+                    onPressed: () {
+                      Clipboard.setData(
+                          ClipboardData(text: appState.exportAllToJson()));
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                              'تم نسخ كود جميع الأذكار! يمكنك لصقه في ملف assets/adhkar.json على GitHub ليصل للجميع.'),
+                        ),
+                      );
+                    },
+                  ),
+                ],
+                bottom: const TabBar(
+                  isScrollable: true,
+                  tabAlignment: TabAlignment.center,
+                  tabs: [
+                    Tab(text: 'أذكار الصباح'),
+                    Tab(text: 'أذكار المساء'),
+                    Tab(text: 'أدعيتي الخاصة'),
+                  ],
+                ),
+              ),
+              floatingActionButton: FloatingActionButton.extended(
+                onPressed: () {
+                  final idx = DefaultTabController.of(tabContext).index;
+                  final currentCat =
+                      idx == 0 ? 'morning' : (idx == 1 ? 'evening' : 'custom');
+                  _showAddOrEditDialog(context, initialCategory: currentCat);
+                },
+                icon: const Icon(Icons.add),
+                label: const Text('إضافة دعاء'),
+              ),
+              body: TabBarView(
+                children: [
+                  _buildReorderableTab(
+                    context: context,
+                    category: 'morning',
+                    items: appState.morningAzkar,
+                    onReorder: appState.reorderMorningAzkar,
+                  ),
+                  _buildReorderableTab(
+                    context: context,
+                    category: 'evening',
+                    items: appState.eveningAzkar,
+                    onReorder: appState.reorderEveningAzkar,
+                  ),
+                  _buildReorderableTab(
+                    context: context,
+                    category: 'custom',
+                    items: appState.customDuas,
+                    onReorder: appState.reorderCustomDuas,
+                  ),
                 ],
               ),
-            ),
-            floatingActionButton: FloatingActionButton.extended(
-              onPressed: () => _showAddOrEditDialog(context),
-              icon: const Icon(Icons.add),
-              label: const Text('إضافة دعاء'),
-            ),
-            body: TabBarView(
-              children: [
-                _buildReorderableTab(
-                  context: context,
-                  items: appState.morningAzkar,
-                  onReorder: appState.reorderMorningAzkar,
-                  isCustom: false,
-                ),
-                _buildReorderableTab(
-                  context: context,
-                  items: appState.eveningAzkar,
-                  onReorder: appState.reorderEveningAzkar,
-                  isCustom: false,
-                ),
-                _buildReorderableTab(
-                  context: context,
-                  items: appState.customDuas,
-                  onReorder: appState.reorderCustomDuas,
-                  isCustom: true,
-                ),
-              ],
             ),
           ),
         );
