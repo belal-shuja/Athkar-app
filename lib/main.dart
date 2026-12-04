@@ -131,44 +131,100 @@ class AzkariAppState extends ChangeNotifier {
     return sum;
   }
 
-  // --- تحميل الأذكار وتطبيق الترتيب المحفوظ ---
+  // --- حساب الهدف اليومي ونسب الإنجاز المئوية ---
+  int get dailyTarget {
+    int total = 0;
+    for (final item in morningAzkar) {
+      total += item.repeat;
+    }
+    for (final item in eveningAzkar) {
+      total += item.repeat;
+    }
+    return total > 0 ? total : 100;
+  }
+
+  int _calcPercent(int count, int days) {
+    final target = dailyTarget * days;
+    if (target <= 0) return 0;
+    return ((count / target) * 100).round().clamp(0, 100);
+  }
+
+  int get todayPercent => _calcPercent(todayCount, 1);
+  int get weekPercent => _calcPercent(weekCount, 7);
+  int get monthPercent {
+    final now = DateTime.now();
+    final daysInMonth = DateTime(now.year, now.month + 1, 0).day;
+    return _calcPercent(monthCount, daysInMonth);
+  }
+
+  int get yearPercent => _calcPercent(yearCount, 365);
+
+  // --- تحميل الأذكار وحفظ التعديلات على الصباح والمساء ---
   Future<void> loadAzkar() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final jsonStr = await rootBundle.loadString('assets/adhkar.json');
-      final Map<String, dynamic> data = json.decode(jsonStr);
+      final savedMorning = prefs.getString('saved_morning_azkar');
+      final savedEvening = prefs.getString('saved_evening_azkar');
 
-      final loadedMorning = (data['morning'] as List? ?? [])
-          .map((e) => DhikrItem.fromJson(e))
-          .toList();
-      final loadedEvening = (data['evening'] as List? ?? [])
-          .map((e) => DhikrItem.fromJson(e))
-          .toList();
+      if (savedMorning != null && savedEvening != null) {
+        morningAzkar = (json.decode(savedMorning) as List)
+            .map((e) => DhikrItem.fromJson(e))
+            .toList();
+        eveningAzkar = (json.decode(savedEvening) as List)
+            .map((e) => DhikrItem.fromJson(e))
+            .toList();
+      } else {
+        final jsonStr = await rootBundle.loadString('assets/adhkar.json');
+        final Map<String, dynamic> data = json.decode(jsonStr);
 
-      final mOrder = prefs.getStringList('morning_order');
-      if (mOrder != null && mOrder.isNotEmpty) {
-        loadedMorning.sort((a, b) {
-          final idxA = mOrder.indexOf(a.id);
-          final idxB = mOrder.indexOf(b.id);
-          return (idxA == -1 ? 999 : idxA).compareTo(idxB == -1 ? 999 : idxB);
-        });
+        final loadedMorning = (data['morning'] as List? ?? [])
+            .map((e) => DhikrItem.fromJson(e))
+            .toList();
+        final loadedEvening = (data['evening'] as List? ?? [])
+            .map((e) => DhikrItem.fromJson(e))
+            .toList();
+
+        final mOrder = prefs.getStringList('morning_order');
+        if (mOrder != null && mOrder.isNotEmpty) {
+          loadedMorning.sort((a, b) {
+            final idxA = mOrder.indexOf(a.id);
+            final idxB = mOrder.indexOf(b.id);
+            return (idxA == -1 ? 999 : idxA).compareTo(idxB == -1 ? 999 : idxB);
+          });
+        }
+
+        final eOrder = prefs.getStringList('evening_order');
+        if (eOrder != null && eOrder.isNotEmpty) {
+          loadedEvening.sort((a, b) {
+            final idxA = eOrder.indexOf(a.id);
+            final idxB = eOrder.indexOf(b.id);
+            return (idxA == -1 ? 999 : idxA).compareTo(idxB == -1 ? 999 : idxB);
+          });
+        }
+
+        morningAzkar = loadedMorning;
+        eveningAzkar = loadedEvening;
       }
-
-      final eOrder = prefs.getStringList('evening_order');
-      if (eOrder != null && eOrder.isNotEmpty) {
-        loadedEvening.sort((a, b) {
-          final idxA = eOrder.indexOf(a.id);
-          final idxB = eOrder.indexOf(b.id);
-          return (idxA == -1 ? 999 : idxA).compareTo(idxB == -1 ? 999 : idxB);
-        });
-      }
-
-      morningAzkar = loadedMorning;
-      eveningAzkar = loadedEvening;
       notifyListeners();
     } catch (e) {
       debugPrint('Error loading azkar: $e');
     }
+  }
+
+  Future<void> _saveMorningAzkar() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      'saved_morning_azkar',
+      json.encode(morningAzkar.map((e) => e.toJson()).toList()),
+    );
+  }
+
+  Future<void> _saveEveningAzkar() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      'saved_evening_azkar',
+      json.encode(eveningAzkar.map((e) => e.toJson()).toList()),
+    );
   }
 
   // --- إدارة الأدعية الخاصة ---
@@ -190,32 +246,72 @@ class AzkariAppState extends ChangeNotifier {
     );
   }
 
-  Future<void> addCustomDua(String text, int repeat) async {
-    customDuas.add(
-      DhikrItem(
-        id: 'c_${DateTime.now().millisecondsSinceEpoch}',
-        text: text,
-        repeat: repeat,
-      ),
+  // --- دوال الإضافة والتعديل والحذف الموحدة لجميع الفئات ---
+  Future<void> addDhikr(String category, String text, int repeat) async {
+    final item = DhikrItem(
+      id: '${category}_${DateTime.now().millisecondsSinceEpoch}',
+      text: text,
+      repeat: repeat,
     );
-    notifyListeners();
-    await _saveCustomDuas();
-  }
-
-  Future<void> editCustomDua(String id, String newText, int newRepeat) async {
-    final idx = customDuas.indexWhere((e) => e.id == id);
-    if (idx != -1) {
-      customDuas[idx].text = newText;
-      customDuas[idx].repeat = newRepeat;
+    if (category == 'morning') {
+      morningAzkar.add(item);
+      notifyListeners();
+      await _saveMorningAzkar();
+    } else if (category == 'evening') {
+      eveningAzkar.add(item);
+      notifyListeners();
+      await _saveEveningAzkar();
+    } else {
+      customDuas.add(item);
       notifyListeners();
       await _saveCustomDuas();
     }
   }
 
-  Future<void> deleteCustomDua(String id) async {
-    customDuas.removeWhere((e) => e.id == id);
-    notifyListeners();
-    await _saveCustomDuas();
+  Future<void> editDhikr(
+      String category, String id, String newText, int newRepeat) async {
+    final list = category == 'morning'
+        ? morningAzkar
+        : (category == 'evening' ? eveningAzkar : customDuas);
+    final idx = list.indexWhere((e) => e.id == id);
+    if (idx != -1) {
+      list[idx].text = newText;
+      list[idx].repeat = newRepeat;
+      notifyListeners();
+      if (category == 'morning') {
+        await _saveMorningAzkar();
+      } else if (category == 'evening') {
+        await _saveEveningAzkar();
+      } else {
+        await _saveCustomDuas();
+      }
+    }
+  }
+
+  Future<void> deleteDhikr(String category, String id) async {
+    if (category == 'morning') {
+      morningAzkar.removeWhere((e) => e.id == id);
+      notifyListeners();
+      await _saveMorningAzkar();
+    } else if (category == 'evening') {
+      eveningAzkar.removeWhere((e) => e.id == id);
+      notifyListeners();
+      await _saveEveningAzkar();
+    } else {
+      customDuas.removeWhere((e) => e.id == id);
+      notifyListeners();
+      await _saveCustomDuas();
+    }
+  }
+
+  // تصدير جميع الأذكار كـ JSON لنسخه إلى assets/adhkar.json عند الرغبة
+  String exportAllToJson() {
+    const encoder = JsonEncoder.withIndent('  ');
+    return encoder.convert({
+      'morning': morningAzkar.map((e) => e.toJson()).toList(),
+      'evening': eveningAzkar.map((e) => e.toJson()).toList(),
+      'custom': customDuas.map((e) => e.toJson()).toList(),
+    });
   }
 
   // --- دوال إعادة الترتيب وحفظها لجميع القوائم ---
@@ -224,9 +320,7 @@ class AzkariAppState extends ChangeNotifier {
     final item = morningAzkar.removeAt(oldIndex);
     morningAzkar.insert(newIndex, item);
     notifyListeners();
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList(
-        'morning_order', morningAzkar.map((e) => e.id).toList());
+    await _saveMorningAzkar();
   }
 
   Future<void> reorderEveningAzkar(int oldIndex, int newIndex) async {
@@ -234,9 +328,7 @@ class AzkariAppState extends ChangeNotifier {
     final item = eveningAzkar.removeAt(oldIndex);
     eveningAzkar.insert(newIndex, item);
     notifyListeners();
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList(
-        'evening_order', eveningAzkar.map((e) => e.id).toList());
+    await _saveEveningAzkar();
   }
 
   Future<void> reorderCustomDuas(int oldIndex, int newIndex) async {
