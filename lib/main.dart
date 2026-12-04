@@ -227,15 +227,23 @@ class AzkariAppState extends ChangeNotifier {
     );
   }
 
-  // --- إدارة الأدعية الخاصة ---
+  // --- إدارة الأدعية الخاصة (مع تحميل الافتراضي من JSON عند التثبيت الأول) ---
   Future<void> _loadCustomDuas() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString('custom_duas');
     if (raw != null) {
       final list = json.decode(raw) as List;
       customDuas = list.map((e) => DhikrItem.fromJson(e)).toList();
-      notifyListeners();
+    } else {
+      try {
+        final jsonStr = await rootBundle.loadString('assets/adhkar.json');
+        final Map<String, dynamic> data = json.decode(jsonStr);
+        customDuas = (data['custom'] as List? ?? [])
+            .map((e) => DhikrItem.fromJson(e))
+            .toList();
+      } catch (_) {}
     }
+    notifyListeners();
   }
 
   Future<void> _saveCustomDuas() async {
