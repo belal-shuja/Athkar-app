@@ -145,41 +145,10 @@ class HomeScreen extends StatelessWidget {
               ),
               const SizedBox(height: 12),
 
-              // بطاقة أدعيتي الخاصة
-              _CategoryCard(
-                title: 'أدعيتي الخاصة',
-                subtitle: '${appState.customDuas.length} دعاءً',
-                icon: Icons.favorite_rounded,
-                color: Colors.teal.shade700,
-                onTap: () {
-                  if (appState.customDuas.isEmpty) {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) =>
-                            ManageCustomDuasScreen(appState: appState),
-                      ),
-                    );
-                  } else {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => ReadingScreen(
-                          title: 'أدعيتي الخاصة',
-                          items: appState.customDuas,
-                          appState: appState,
-                        ),
-                      ),
-                    );
-                  }
-                },
-              ),
-              const SizedBox(height: 12),
-
               // بطاقة إدارة وترتيب الأذكار
               _CategoryCard(
                 title: 'إدارة وترتيب الأذكار',
-                subtitle: 'تعديل وترتيب الأذكار وإضافة أدعية جديدة',
+                subtitle: 'تعديل وترتيب وإضافة أذكار الصباح والمساء',
                 icon: Icons.reorder_rounded,
                 color: Theme.of(context).colorScheme.primary,
                 onTap: () {
@@ -343,7 +312,7 @@ class _StatBox extends StatelessWidget {
 }
 
 // ==========================================
-// 3. شاشة إدارة وترتيب الأذكار (ManageCustomDuasScreen)
+// 3. شاشة إدارة وترتيب أذكار الصباح والمساء فقط
 // ==========================================
 class ManageCustomDuasScreen extends StatelessWidget {
   final AzkariAppState appState;
@@ -363,7 +332,7 @@ class ManageCustomDuasScreen extends StatelessWidget {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          title: Text(existing == null ? 'إضافة دعاء أو ذكر' : 'تعديل الذكر'),
+          title: Text(existing == null ? 'إضافة ذكر جديد' : 'تعديل الذكر'),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -380,8 +349,6 @@ class ManageCustomDuasScreen extends StatelessWidget {
                           value: 'morning', child: Text('أذكار الصباح')),
                       DropdownMenuItem(
                           value: 'evening', child: Text('أذكار المساء')),
-                      DropdownMenuItem(
-                          value: 'custom', child: Text('أدعيتي الخاصة')),
                     ],
                     onChanged: (val) {
                       if (val != null) {
@@ -395,7 +362,7 @@ class ManageCustomDuasScreen extends StatelessWidget {
                   controller: textCtrl,
                   maxLines: 4,
                   decoration: const InputDecoration(
-                    labelText: 'نص الدعاء أو الذكر',
+                    labelText: 'نص الذكر أو الدعاء',
                     border: OutlineInputBorder(),
                   ),
                 ),
@@ -516,14 +483,31 @@ class ManageCustomDuasScreen extends StatelessWidget {
       listenable: appState,
       builder: (context, _) {
         return DefaultTabController(
-          length: 3,
+          length: 2,
           child: Builder(
             builder: (tabContext) => Scaffold(
               appBar: AppBar(
                 title: const Text('إدارة وترتيب الأذكار'),
                 actions: [
                   IconButton(
-                    tooltip: 'نسخ كود الأذكار (JSON) لتضمينه في التطبيق',
+                    tooltip: 'مزامنة وتحديث الأذكار أونلاين',
+                    icon: const Icon(Icons.cloud_sync_rounded),
+                    onPressed: () async {
+                      final ok = await appState.syncOnlineAzkar(
+                          forceOverwrite: true);
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(ok
+                                ? 'تم تحديث الأذكار من السحابة بنجاح!'
+                                : 'تعذر الاتصال بالسحابة حالياً، تحقق من الإنترنت.'),
+                          ),
+                        );
+                      }
+                    },
+                  ),
+                  IconButton(
+                    tooltip: 'نسخ كود الأذكار (JSON)',
                     icon: const Icon(Icons.copy_all_rounded),
                     onPressed: () {
                       Clipboard.setData(
@@ -531,31 +515,27 @@ class ManageCustomDuasScreen extends StatelessWidget {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
                           content: Text(
-                              'تم نسخ كود جميع الأذكار! يمكنك لصقه في ملف assets/adhkar.json على GitHub ليصل للجميع.'),
+                              'تم نسخ كود الأذكار! الصقه في assets/adhkar.json على GitHub لتحديث التطبيق أونلاين عند الجميع.'),
                         ),
                       );
                     },
                   ),
                 ],
                 bottom: const TabBar(
-                  isScrollable: true,
-                  tabAlignment: TabAlignment.center,
                   tabs: [
                     Tab(text: 'أذكار الصباح'),
                     Tab(text: 'أذكار المساء'),
-                    Tab(text: 'أدعيتي الخاصة'),
                   ],
                 ),
               ),
               floatingActionButton: FloatingActionButton.extended(
                 onPressed: () {
                   final idx = DefaultTabController.of(tabContext).index;
-                  final currentCat =
-                      idx == 0 ? 'morning' : (idx == 1 ? 'evening' : 'custom');
+                  final currentCat = idx == 0 ? 'morning' : 'evening';
                   _showAddOrEditDialog(context, initialCategory: currentCat);
                 },
                 icon: const Icon(Icons.add),
-                label: const Text('إضافة دعاء'),
+                label: const Text('إضافة ذكر'),
               ),
               body: TabBarView(
                 children: [
@@ -570,12 +550,6 @@ class ManageCustomDuasScreen extends StatelessWidget {
                     category: 'evening',
                     items: appState.eveningAzkar,
                     onReorder: appState.reorderEveningAzkar,
-                  ),
-                  _buildReorderableTab(
-                    context: context,
-                    category: 'custom',
-                    items: appState.customDuas,
-                    onReorder: appState.reorderCustomDuas,
                   ),
                 ],
               ),
