@@ -1,0 +1,15 @@
+name: Generate Permanent Keystore
+on:
+  workflow_dispatch:
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Generate Keystore and Base64
+        run: |
+          keytool -genkey -v -keystore athkar-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias athkar_key -storepass athkar2026 -keypass athkar2026 -dname "CN=Athkar, OU=App, O=Athkar, L=Sanaa, S=Sanaa, C=YE"
+          base64 -w 0 athkar-release.jks > keystore_base64.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: keystore-secret
+          path: keystore_base64.txt
