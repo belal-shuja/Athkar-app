@@ -2,11 +2,14 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'home_and_stats.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // إخفاء شريط التنقل السفلي للنظام أثناء استخدام التطبيق
+  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
   runApp(const AzkariApp());
 }
 
@@ -40,9 +43,12 @@ class DhikrItem {
 }
 
 class AzkariAppState extends ChangeNotifier {
+  // رابط ملف الأذكار المباشر من مستودعك على GitHub للتحديث التلقائي أونلاين
+  static const String _remoteJsonUrl =
+      'https://raw.githubusercontent.com/belal-shuja/Athkar-app/main/assets/adhkar.json';
+
   List<DhikrItem> morningAzkar = [];
   List<DhikrItem> eveningAzkar = [];
-  List<DhikrItem> customDuas = [];
 
   bool isDarkMode = false;
   double fontSize = 22.0;
@@ -55,7 +61,8 @@ class AzkariAppState extends ChangeNotifier {
   Future<void> _initAll() async {
     await _loadSettingsAndStats();
     await loadAzkar();
-    await _loadCustomDuas();
+    // محاولة جلب التحديثات أونلاين في الخلفية دون تأخير فتح التطبيق
+    syncOnlineAzkar();
   }
 
   String _todayKey() {
@@ -159,7 +166,7 @@ class AzkariAppState extends ChangeNotifier {
 
   int get yearPercent => _calcPercent(yearCount, 365);
 
-  // --- تحميل الأذكار وحفظ التعديلات على الصباح والمساء ---
+  // --- تحميل الأذكار المحلية ---
   Future<void> loadAzkar() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -177,33 +184,12 @@ class AzkariAppState extends ChangeNotifier {
         final jsonStr = await rootBundle.loadString('assets/adhkar.json');
         final Map<String, dynamic> data = json.decode(jsonStr);
 
-        final loadedMorning = (data['morning'] as List? ?? [])
+        morningAzkar = (data['morning'] as List? ?? [])
             .map((e) => DhikrItem.fromJson(e))
             .toList();
-        final loadedEvening = (data['evening'] as List? ?? [])
+        eveningAzkar = (data['evening'] as List? ?? [])
             .map((e) => DhikrItem.fromJson(e))
             .toList();
-
-        final mOrder = prefs.getStringList('morning_order');
-        if (mOrder != null && mOrder.isNotEmpty) {
-          loadedMorning.sort((a, b) {
-            final idxA = mOrder.indexOf(a.id);
-            final idxB = mOrder.indexOf(b.id);
-            return (idxA == -1 ? 999 : idxA).compareTo(idxB == -1 ? 999 : idxB);
-          });
-        }
-
-        final eOrder = prefs.getStringList('evening_order');
-        if (eOrder != null && eOrder.isNotEmpty) {
-          loadedEvening.sort((a, b) {
-            final idxA = eOrder.indexOf(a.id);
-            final idxB = eOrder.indexOf(b.id);
-            return (idxA == -1 ? 999 : idxA).compareTo(idxB == -1 ? 999 : idxB);
-          });
-        }
-
-        morningAzkar = loadedMorning;
-        eveningAzkar = loadedEvening;
       }
       notifyListeners();
     } catch (e) {
@@ -211,50 +197,66 @@ class AzkariAppState extends ChangeNotifier {
     }
   }
 
-  Future<void> _saveMorningAzkar() async {
+  // --- المزامنة أونلاين من GitHub عند توفر الإنترنت ---
+  Future<bool> syncOnlineAzkar({bool forceOverwrite = false}) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final hasLocalEdits = prefs.getBool('has_local_edits') ?? false;
+      // إذا كان المستخدم عدّل أذكاره محلياً، لا نستبدلها إلا إذا طلب التحديث يدوياً
+      if (hasLocalEdits && !forceOverwrite) return false;
+
+      final response = await http
+          .get(Uri.parse(_remoteJsonUrl))
+          .timeout(const Duration(seconds: 8));
+
+      if (response.statusCode == 200) {
+        final decodedBody = utf8.decode(response.bodyBytes);
+        final Map<String, dynamic> data = json.decode(decodedBody);
+
+        final remoteMorning = (data['morning'] as List? ?? [])
+            .map((e) => DhikrItem.fromJson(e))
+            .toList();
+        final remoteEvening = (data['evening'] as List? ?? [])
+            .map((e) => DhikrItem.fromJson(e))
+            .toList();
+
+        if (remoteMorning.isNotEmpty && remoteEvening.isNotEmpty) {
+          morningAzkar = remoteMorning;
+          eveningAzkar = remoteEvening;
+          await _saveMorningAzkar(markEdited: false);
+          await _saveEveningAzkar(markEdited: false);
+          if (forceOverwrite) {
+            await prefs.setBool('has_local_edits', false);
+          }
+          notifyListeners();
+          return true;
+        }
+      }
+    } catch (e) {
+      debugPrint('Online sync skipped: $e');
+    }
+    return false;
+  }
+
+  Future<void> _saveMorningAzkar({bool markEdited = true}) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
       'saved_morning_azkar',
       json.encode(morningAzkar.map((e) => e.toJson()).toList()),
     );
+    if (markEdited) await prefs.setBool('has_local_edits', true);
   }
 
-  Future<void> _saveEveningAzkar() async {
+  Future<void> _saveEveningAzkar({bool markEdited = true}) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
       'saved_evening_azkar',
       json.encode(eveningAzkar.map((e) => e.toJson()).toList()),
     );
+    if (markEdited) await prefs.setBool('has_local_edits', true);
   }
 
-  // --- إدارة الأدعية الخاصة (مع تحميل الافتراضي من JSON عند التثبيت الأول) ---
-  Future<void> _loadCustomDuas() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString('custom_duas');
-    if (raw != null) {
-      final list = json.decode(raw) as List;
-      customDuas = list.map((e) => DhikrItem.fromJson(e)).toList();
-    } else {
-      try {
-        final jsonStr = await rootBundle.loadString('assets/adhkar.json');
-        final Map<String, dynamic> data = json.decode(jsonStr);
-        customDuas = (data['custom'] as List? ?? [])
-            .map((e) => DhikrItem.fromJson(e))
-            .toList();
-      } catch (_) {}
-    }
-    notifyListeners();
-  }
-
-  Future<void> _saveCustomDuas() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      'custom_duas',
-      json.encode(customDuas.map((e) => e.toJson()).toList()),
-    );
-  }
-
-  // --- دوال الإضافة والتعديل والحذف الموحدة لجميع الفئات ---
+  // --- دوال الإضافة والتعديل والحذف لأذكار الصباح والمساء فقط ---
   Future<void> addDhikr(String category, String text, int repeat) async {
     final item = DhikrItem(
       id: '${category}_${DateTime.now().millisecondsSinceEpoch}',
@@ -265,22 +267,16 @@ class AzkariAppState extends ChangeNotifier {
       morningAzkar.add(item);
       notifyListeners();
       await _saveMorningAzkar();
-    } else if (category == 'evening') {
+    } else {
       eveningAzkar.add(item);
       notifyListeners();
       await _saveEveningAzkar();
-    } else {
-      customDuas.add(item);
-      notifyListeners();
-      await _saveCustomDuas();
     }
   }
 
   Future<void> editDhikr(
       String category, String id, String newText, int newRepeat) async {
-    final list = category == 'morning'
-        ? morningAzkar
-        : (category == 'evening' ? eveningAzkar : customDuas);
+    final list = category == 'morning' ? morningAzkar : eveningAzkar;
     final idx = list.indexWhere((e) => e.id == id);
     if (idx != -1) {
       list[idx].text = newText;
@@ -288,10 +284,8 @@ class AzkariAppState extends ChangeNotifier {
       notifyListeners();
       if (category == 'morning') {
         await _saveMorningAzkar();
-      } else if (category == 'evening') {
-        await _saveEveningAzkar();
       } else {
-        await _saveCustomDuas();
+        await _saveEveningAzkar();
       }
     }
   }
@@ -301,28 +295,23 @@ class AzkariAppState extends ChangeNotifier {
       morningAzkar.removeWhere((e) => e.id == id);
       notifyListeners();
       await _saveMorningAzkar();
-    } else if (category == 'evening') {
+    } else {
       eveningAzkar.removeWhere((e) => e.id == id);
       notifyListeners();
       await _saveEveningAzkar();
-    } else {
-      customDuas.removeWhere((e) => e.id == id);
-      notifyListeners();
-      await _saveCustomDuas();
     }
   }
 
-  // تصدير جميع الأذكار كـ JSON لنسخه إلى assets/adhkar.json عند الرغبة
+  // تصدير أذكار الصباح والمساء كـ JSON لنسخه إلى assets/adhkar.json
   String exportAllToJson() {
     const encoder = JsonEncoder.withIndent('  ');
     return encoder.convert({
       'morning': morningAzkar.map((e) => e.toJson()).toList(),
       'evening': eveningAzkar.map((e) => e.toJson()).toList(),
-      'custom': customDuas.map((e) => e.toJson()).toList(),
     });
   }
 
-  // --- دوال إعادة الترتيب وحفظها لجميع القوائم ---
+  // --- دوال إعادة الترتيب ---
   Future<void> reorderMorningAzkar(int oldIndex, int newIndex) async {
     if (newIndex > oldIndex) newIndex -= 1;
     final item = morningAzkar.removeAt(oldIndex);
@@ -338,14 +327,6 @@ class AzkariAppState extends ChangeNotifier {
     notifyListeners();
     await _saveEveningAzkar();
   }
-
-  Future<void> reorderCustomDuas(int oldIndex, int newIndex) async {
-    if (newIndex > oldIndex) newIndex -= 1;
-    final item = customDuas.removeAt(oldIndex);
-    customDuas.insert(newIndex, item);
-    notifyListeners();
-    await _saveCustomDuas();
-  }
 }
 
 class AzkariApp extends StatefulWidget {
@@ -355,9 +336,28 @@ class AzkariApp extends StatefulWidget {
   State<AzkariApp> createState() => _AzkariAppState();
 }
 
-class _AzkariAppState extends State<AzkariApp> {
+class _AzkariAppState extends State<AzkariApp> with WidgetsBindingObserver {
   final AzkariAppState appState = AzkariAppState();
   static const Color primaryGreen = Color(0xFF1B5E20);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -365,7 +365,7 @@ class _AzkariAppState extends State<AzkariApp> {
       listenable: appState,
       builder: (context, _) {
         return MaterialApp(
-          title: 'أذكاري',
+          title: 'Athkar',
           debugShowCheckedModeBanner: false,
           locale: const Locale('ar'),
           supportedLocales: const [Locale('ar')],
