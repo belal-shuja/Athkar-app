@@ -43,16 +43,29 @@ class _ReadingScreenState extends State<ReadingScreen> {
       });
       widget.appState.recordTasbeeh(1);
 
-      if (item.currentCount == item.repeat &&
-          _currentIndex < widget.items.length - 1) {
-        Future.delayed(const Duration(milliseconds: 350), () {
-          if (mounted) {
-            _pageController.nextPage(
-              duration: const Duration(milliseconds: 300),
-              curve: Curves.easeInOut,
-            );
-          }
-        });
+      if (item.currentCount == item.repeat) {
+        if (_currentIndex < widget.items.length - 1) {
+          Future.delayed(const Duration(milliseconds: 350), () {
+            if (mounted) {
+              _pageController.nextPage(
+                duration: const Duration(milliseconds: 300),
+                curve: Curves.easeInOut,
+              );
+            }
+          });
+        } else {
+          // إتمام آخر ذكر في القائمة -> الانتقال لشاشة الختام
+          Future.delayed(const Duration(milliseconds: 450), () {
+            if (mounted) {
+              _resetAll();
+              Navigator.of(context).pushReplacement(
+                MaterialPageRoute(
+                  builder: (_) => CompletionScreen(categoryTitle: widget.title),
+                ),
+              );
+            }
+          });
+        }
       }
     }
   }
@@ -225,29 +238,4 @@ class _ReadingScreenState extends State<ReadingScreen> {
                                       icon: Icon(isDone
                                           ? Icons.check_circle
                                           : Icons.touch_app),
-                                      label: Text(
-                                        '${item.currentCount} / ${item.repeat}',
-                                        style: const TextStyle(
-                                            fontSize: 18,
-                                            fontWeight: FontWeight.bold),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 40),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-}
+                                      label: Text
