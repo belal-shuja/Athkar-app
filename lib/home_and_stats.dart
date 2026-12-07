@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'main.dart';
 import 'reading_and_list.dart';
 
@@ -43,7 +42,6 @@ class HomeScreen extends StatelessWidget {
           body: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              // بطاقة ملخص اليوم السريعة (نسبة الإنجاز + العدد)
               Card(
                 elevation: 0,
                 shape: RoundedRectangleBorder(
@@ -103,7 +101,6 @@ class HomeScreen extends StatelessWidget {
               ),
               const SizedBox(height: 16),
 
-              // بطاقة أذكار الصباح
               _CategoryCard(
                 title: 'أذكار الصباح',
                 subtitle: '${appState.morningAzkar.length} ذكراً',
@@ -124,7 +121,6 @@ class HomeScreen extends StatelessWidget {
               ),
               const SizedBox(height: 12),
 
-              // بطاقة أذكار المساء
               _CategoryCard(
                 title: 'أذكار المساء',
                 subtitle: '${appState.eveningAzkar.length} ذكراً',
@@ -145,7 +141,6 @@ class HomeScreen extends StatelessWidget {
               ),
               const SizedBox(height: 12),
 
-              // بطاقة إدارة وترتيب الأذكار
               _CategoryCard(
                 title: 'إدارة وترتيب الأذكار',
                 subtitle: 'تعديل وترتيب وإضافة أذكار الصباح والمساء',
@@ -210,7 +205,7 @@ class _CategoryCard extends StatelessWidget {
 }
 
 // ==========================================
-// 2. شاشة الإحصائيات (StatsScreen) بالنسب المئوية
+// 2. شاشة الإحصائيات (StatsScreen)
 // ==========================================
 class StatsScreen extends StatelessWidget {
   final AzkariAppState appState;
@@ -312,7 +307,7 @@ class _StatBox extends StatelessWidget {
 }
 
 // ==========================================
-// 3. شاشة إدارة وترتيب أذكار الصباح والمساء فقط
+// 3. شاشة إدارة وترتيب الأذكار الخاصة بكل مستخدم
 // ==========================================
 class ManageCustomDuasScreen extends StatelessWidget {
   final AzkariAppState appState;
@@ -488,39 +483,6 @@ class ManageCustomDuasScreen extends StatelessWidget {
             builder: (tabContext) => Scaffold(
               appBar: AppBar(
                 title: const Text('إدارة وترتيب الأذكار'),
-                actions: [
-                  IconButton(
-                    tooltip: 'مزامنة وتحديث الأذكار أونلاين',
-                    icon: const Icon(Icons.cloud_sync_rounded),
-                    onPressed: () async {
-                      final ok = await appState.syncOnlineAzkar(
-                          forceOverwrite: true);
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(ok
-                                ? 'تم تحديث الأذكار من السحابة بنجاح!'
-                                : 'تعذر الاتصال بالسحابة حالياً، تحقق من الإنترنت.'),
-                          ),
-                        );
-                      }
-                    },
-                  ),
-                  IconButton(
-                    tooltip: 'نسخ كود الأذكار (JSON)',
-                    icon: const Icon(Icons.copy_all_rounded),
-                    onPressed: () {
-                      Clipboard.setData(
-                          ClipboardData(text: appState.exportAllToJson()));
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                              'تم نسخ كود الأذكار! الصقه في assets/adhkar.json على GitHub لتحديث التطبيق أونلاين عند الجميع.'),
-                        ),
-                      );
-                    },
-                  ),
-                ],
                 bottom: const TabBar(
                   tabs: [
                     Tab(text: 'أذكار الصباح'),
