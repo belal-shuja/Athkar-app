@@ -1,14 +1,13 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'home_and_stats.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // إخفاء شريط التنقل السفلي للنظام أثناء استخدام التطبيق
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
   runApp(const AzkariApp());
 }
@@ -43,10 +42,6 @@ class DhikrItem {
 }
 
 class AzkariAppState extends ChangeNotifier {
-  // رابط ملف الأذكار المباشر من مستودعك على GitHub للتحديث التلقائي أونلاين
-  static const String _remoteJsonUrl =
-      'https://raw.githubusercontent.com/belal-shuja/Athkar-app/main/assets/adhkar.json';
-
   List<DhikrItem> morningAzkar = [];
   List<DhikrItem> eveningAzkar = [];
 
@@ -61,8 +56,6 @@ class AzkariAppState extends ChangeNotifier {
   Future<void> _initAll() async {
     await _loadSettingsAndStats();
     await loadAzkar();
-    // محاولة جلب التحديثات أونلاين في الخلفية دون تأخير فتح التطبيق
-    syncOnlineAzkar();
   }
 
   String _todayKey() {
@@ -138,7 +131,6 @@ class AzkariAppState extends ChangeNotifier {
     return sum;
   }
 
-  // --- حساب الهدف اليومي ونسب الإنجاز المئوية ---
   int get dailyTarget {
     int total = 0;
     for (final item in morningAzkar) {
@@ -166,7 +158,7 @@ class AzkariAppState extends ChangeNotifier {
 
   int get yearPercent => _calcPercent(yearCount, 365);
 
-  // --- تحميل الأذكار المحلية ---
+  // --- تحميل الأذكار المحلية المستقلة لكل مستخدم ---
   Future<void> loadAzkar() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -197,66 +189,22 @@ class AzkariAppState extends ChangeNotifier {
     }
   }
 
-  // --- المزامنة أونلاين من GitHub عند توفر الإنترنت ---
-  Future<bool> syncOnlineAzkar({bool forceOverwrite = false}) async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final hasLocalEdits = prefs.getBool('has_local_edits') ?? false;
-      // إذا كان المستخدم عدّل أذكاره محلياً، لا نستبدلها إلا إذا طلب التحديث يدوياً
-      if (hasLocalEdits && !forceOverwrite) return false;
-
-      final response = await http
-          .get(Uri.parse(_remoteJsonUrl))
-          .timeout(const Duration(seconds: 8));
-
-      if (response.statusCode == 200) {
-        final decodedBody = utf8.decode(response.bodyBytes);
-        final Map<String, dynamic> data = json.decode(decodedBody);
-
-        final remoteMorning = (data['morning'] as List? ?? [])
-            .map((e) => DhikrItem.fromJson(e))
-            .toList();
-        final remoteEvening = (data['evening'] as List? ?? [])
-            .map((e) => DhikrItem.fromJson(e))
-            .toList();
-
-        if (remoteMorning.isNotEmpty && remoteEvening.isNotEmpty) {
-          morningAzkar = remoteMorning;
-          eveningAzkar = remoteEvening;
-          await _saveMorningAzkar(markEdited: false);
-          await _saveEveningAzkar(markEdited: false);
-          if (forceOverwrite) {
-            await prefs.setBool('has_local_edits', false);
-          }
-          notifyListeners();
-          return true;
-        }
-      }
-    } catch (e) {
-      debugPrint('Online sync skipped: $e');
-    }
-    return false;
-  }
-
-  Future<void> _saveMorningAzkar({bool markEdited = true}) async {
+  Future<void> _saveMorningAzkar() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
       'saved_morning_azkar',
       json.encode(morningAzkar.map((e) => e.toJson()).toList()),
     );
-    if (markEdited) await prefs.setBool('has_local_edits', true);
   }
 
-  Future<void> _saveEveningAzkar({bool markEdited = true}) async {
+  Future<void> _saveEveningAzkar() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
       'saved_evening_azkar',
       json.encode(eveningAzkar.map((e) => e.toJson()).toList()),
     );
-    if (markEdited) await prefs.setBool('has_local_edits', true);
   }
 
-  // --- دوال الإضافة والتعديل والحذف لأذكار الصباح والمساء فقط ---
   Future<void> addDhikr(String category, String text, int repeat) async {
     final item = DhikrItem(
       id: '${category}_${DateTime.now().millisecondsSinceEpoch}',
@@ -302,16 +250,6 @@ class AzkariAppState extends ChangeNotifier {
     }
   }
 
-  // تصدير أذكار الصباح والمساء كـ JSON لنسخه إلى assets/adhkar.json
-  String exportAllToJson() {
-    const encoder = JsonEncoder.withIndent('  ');
-    return encoder.convert({
-      'morning': morningAzkar.map((e) => e.toJson()).toList(),
-      'evening': eveningAzkar.map((e) => e.toJson()).toList(),
-    });
-  }
-
-  // --- دوال إعادة الترتيب ---
   Future<void> reorderMorningAzkar(int oldIndex, int newIndex) async {
     if (newIndex > oldIndex) newIndex -= 1;
     final item = morningAzkar.removeAt(oldIndex);
@@ -391,9 +329,87 @@ class _AzkariAppState extends State<AzkariApp> with WidgetsBindingObserver {
               brightness: Brightness.dark,
             ),
           ),
-          home: HomeScreen(appState: appState),
+          home: SplashWelcomeScreen(appState: appState),
         );
       },
+    );
+  }
+}
+
+// ==========================================
+// واجهة الدخول بالصورة الكريمة
+// ==========================================
+class SplashWelcomeScreen extends StatefulWidget {
+  final AzkariAppState appState;
+  const SplashWelcomeScreen({super.key, required this.appState});
+
+  @override
+  State<SplashWelcomeScreen> createState() => _SplashWelcomeScreenState();
+}
+
+class _SplashWelcomeScreenState extends State<SplashWelcomeScreen> {
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(const Duration(seconds: 3), _goToHome);
+  }
+
+  void _goToHome() {
+    _timer?.cancel();
+    if (!mounted) return;
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(builder: (_) => HomeScreen(appState: widget.appState)),
+    );
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFFF5F8E8),
+      body: GestureDetector(
+        onTap: _goToHome,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Center(
+              child: Image.asset(
+                'assets/splash.jpg',
+                fit: BoxFit.contain,
+                width: double.infinity,
+                height: double.infinity,
+              ),
+            ),
+            Positioned(
+              bottom: 32,
+              left: 24,
+              right: 24,
+              child: Center(
+                child: FilledButton.icon(
+                  onPressed: _goToHome,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF1B5E20).withOpacity(0.9),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 28, vertical: 12),
+                  ),
+                  icon: const Icon(Icons.arrow_back_rounded),
+                  label: const Text(
+                    'دخول التطبيق',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
