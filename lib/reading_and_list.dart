@@ -54,7 +54,6 @@ class _ReadingScreenState extends State<ReadingScreen> {
             }
           });
         } else {
-          // إتمام آخر ذكر في القائمة -> الانتقال لشاشة الختام
           Future.delayed(const Duration(milliseconds: 450), () {
             if (mounted) {
               _resetAll();
@@ -238,4 +237,110 @@ class _ReadingScreenState extends State<ReadingScreen> {
                                       icon: Icon(isDone
                                           ? Icons.check_circle
                                           : Icons.touch_app),
-                                      label: Text
+                                      label: Text(
+                                        '${item.currentCount} / ${item.repeat}',
+                                        style: const TextStyle(
+                                            fontSize: 18,
+                                            fontWeight: FontWeight.bold),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 40),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class CompletionScreen extends StatelessWidget {
+  final String categoryTitle;
+  const CompletionScreen({super.key, required this.categoryTitle});
+
+  @override
+  Widget build(BuildContext context) {
+    final primaryColor = Theme.of(context).colorScheme.primary;
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(28),
+            child: Card(
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(24),
+                side: BorderSide(
+                  color: primaryColor.withOpacity(0.25),
+                  width: 1.5,
+                ),
+              ),
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 24, vertical: 36),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    CircleAvatar(
+                      radius: 40,
+                      backgroundColor: primaryColor.withOpacity(0.12),
+                      child: Icon(
+                        Icons.check_circle_rounded,
+                        size: 52,
+                        color: primaryColor,
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    Text(
+                      'تم بحمد الله إتمام $categoryTitle',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                            color: primaryColor,
+                            fontWeight: FontWeight.bold,
+                          ),
+                    ),
+                    const SizedBox(height: 18),
+                    Text(
+                      'تقبل الله منكم صالح الأعمال\nولا تنسونا من دعائكم',
+                      textAlign: TextAlign.center,
+                      style:
+                          Theme.of(context).textTheme.headlineSmall?.copyWith(
+                                fontWeight: FontWeight.bold,
+                                height: 1.7,
+                              ),
+                    ),
+                    const SizedBox(height: 32),
+                    FilledButton.icon(
+                      onPressed: () => Navigator.of(context).pop(),
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 32, vertical: 14),
+                      ),
+                      icon: const Icon(Icons.home_rounded),
+                      label: const Text(
+                        'العودة للرئيسية',
+                        style: TextStyle(
+                            fontSize: 16, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+// END OF FILE
