@@ -254,4 +254,4 @@ class _CategoryCard extends StatelessWidget {
       ),
       child: ListTile(
         contentPadding:
-            const EdgeInsets.symmetric(horizontal
+            const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
