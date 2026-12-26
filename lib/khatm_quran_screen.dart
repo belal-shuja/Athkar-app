@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'main.dart';
 
-const String khatmQuranText = '''بسم الله الرحمن الرحيم
+const String defaultKhatmQuranText = '''بسم الله الرحمن الرحيم
 دعاء ختم القرآن
 
 صدق الله العظيم الذي لا إله إلاَّ هو المتوحد بالجلال بكمال الجمال تعظيماً وتكبيراً، المتفرد بتصريف الأحوال على التفصيل والإجمال تقديراً وتدبيراً، المتعال بعظمته ومجده، الذي نزَّل الفرقان على عبده ليكون للعالمين نذيراً، وصدق رسوله النبي الكريم تسليماً كثيراً، ونحن على ما قال ربنا وخالقنا ورازقنا من الشاهدين، ولما أوجب وألزم غير جاحدين.
@@ -44,36 +45,137 @@ const String khatmQuranText = '''بسم الله الرحمن الرحيم
 اللهم إنك قلت وقولك الحق: ادعوني أستجب لكم.. وإنك لا تخلف الميعاد، وقد دعوناك كما أمرتنا فاستجب لنا كما وعدتنا، فهذا الدعاء ومنك الإجابة، وهذا الجهد وعليك التُّكْلان.
 سبحان ربك رب العزة عما يصفون، وسلام على المرسلين، والحمد لله رب العالمين، وصلى الله على عبده ونبيه محمد وعلى آله وصحبه أجمعين. آمين.''';
 
-class KhatmQuranScreen extends StatelessWidget {
+class KhatmQuranScreen extends StatefulWidget {
   final AzkariAppState appState;
   const KhatmQuranScreen({super.key, required this.appState});
 
   @override
+  State<KhatmQuranScreen> createState() => _KhatmQuranScreenState();
+}
+
+class _KhatmQuranScreenState extends State<KhatmQuranScreen> {
+  static const String _prefsKey = 'custom_khatm_quran_text';
+  String _currentText = defaultKhatmQuranText;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSavedText();
+  }
+
+  Future<void> _loadSavedText() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getString(_prefsKey);
+    if (saved != null && saved.trim().isNotEmpty && mounted) {
+      setState(() => _currentText = saved);
+    }
+  }
+
+  Future<void> _saveText(String newText) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_prefsKey, newText);
+    if (mounted) {
+      setState(() => _currentText = newText);
+    }
+  }
+
+  Future<void> _resetToDefault() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_prefsKey);
+    if (mounted) {
+      setState(() => _currentText = defaultKhatmQuranText);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('تمت استعادة النص الأصلي للدعاء'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+    }
+  }
+
+  void _showEditDialog() {
+    final controller = TextEditingController(text: _currentText);
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('تعديل دعاء ختم القرآن'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: TextField(
+            controller: controller,
+            maxLines: 14,
+            minLines: 8,
+            decoration: const InputDecoration(
+              border: OutlineInputBorder(),
+              hintText: 'اكتب أو عدّل نص دعاء ختم القرآن هنا...',
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              _resetToDefault();
+            },
+            child: const Text('استعادة الأصلي',
+                style: TextStyle(color: Colors.red)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final updated = controller.text.trim();
+              if (updated.isNotEmpty) {
+                _saveText(updated);
+                Navigator.pop(ctx);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('تم حفظ التعديلات بنجاح'),
+                    duration: Duration(seconds: 2),
+                  ),
+                );
+              }
+            },
+            child: const Text('حفظ'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: appState,
+      listenable: widget.appState,
       builder: (context, _) {
         return Scaffold(
           appBar: AppBar(
             title: const Text('دعاء ختم القرآن'),
             actions: [
               IconButton(
+                tooltip: 'تعديل الدعاء',
+                icon: const Icon(Icons.edit_outlined),
+                onPressed: _showEditDialog,
+              ),
+              IconButton(
                 tooltip: 'تصغير الخط',
                 icon: const Icon(Icons.text_decrease),
-                onPressed: () =>
-                    appState.updateFontSize(appState.fontSize - 2),
+                onPressed: () => widget.appState
+                    .updateFontSize(widget.appState.fontSize - 2),
               ),
               IconButton(
                 tooltip: 'تكبير الخط',
                 icon: const Icon(Icons.text_increase),
-                onPressed: () =>
-                    appState.updateFontSize(appState.fontSize + 2),
+                onPressed: () => widget.appState
+                    .updateFontSize(widget.appState.fontSize + 2),
               ),
               IconButton(
                 tooltip: 'نسخ الدعاء',
                 icon: const Icon(Icons.copy_rounded),
                 onPressed: () {
-                  Clipboard.setData(const ClipboardData(text: khatmQuranText));
+                  Clipboard.setData(ClipboardData(text: _currentText));
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
                       content: Text('تم نسخ دعاء ختم القرآن'),
@@ -85,7 +187,7 @@ class KhatmQuranScreen extends StatelessWidget {
               IconButton(
                 tooltip: 'مشاركة الدعاء',
                 icon: const Icon(Icons.share_rounded),
-                onPressed: () => Share.share(khatmQuranText),
+                onPressed: () => Share.share(_currentText),
               ),
             ],
           ),
@@ -98,10 +200,10 @@ class KhatmQuranScreen extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.all(22),
                 child: Text(
-                  khatmQuranText,
+                  _currentText,
                   textAlign: TextAlign.justify,
                   style: TextStyle(
-                    fontSize: appState.fontSize,
+                    fontSize: widget.appState.fontSize,
                     height: 1.9,
                   ),
                 ),
@@ -113,3 +215,4 @@ class KhatmQuranScreen extends StatelessWidget {
     );
   }
 }
+// END OF FILE
