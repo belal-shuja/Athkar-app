@@ -69,9 +69,7 @@ class UpdateService {
             onPressed: () async {
               Navigator.pop(ctx);
               final uri = Uri.parse(url);
-              if (await canLaunchUrl(uri)) {
-                await launchUrl(uri, mode: LaunchMode.externalApplication);
-              }
+              await launchUrl(uri, mode: LaunchMode.externalApplication);
             },
             icon: const Icon(Icons.download_rounded),
             label: const Text('تحميل التحديث'),
