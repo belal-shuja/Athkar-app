@@ -10,6 +10,7 @@ import 'notifications_service.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+  await NotificationsService.initAndSchedule();
   runApp(const AzkariApp());
 }
 
