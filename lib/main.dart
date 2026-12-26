@@ -10,8 +10,11 @@ import 'notifications_service.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-  await NotificationsService.initAndSchedule();
   runApp(const AzkariApp());
+  // تهيئة الإشعارات في الخلفية بعد فتح التطبيق حتى لا يعلق على شاشة البداية
+  NotificationsService.initAndSchedule().catchError((e) {
+    debugPrint('Notification init error: $e');
+  });
 }
 
 class DhikrItem {
