@@ -1,16 +1,21 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'main.dart';
+import 'home_and_stats.dart';
 
 class ReadingScreen extends StatefulWidget {
   final String title;
+  final String categoryKey;
   final List<DhikrItem> items;
   final AzkariAppState appState;
 
   const ReadingScreen({
     super.key,
     required this.title,
+    required this.categoryKey,
     required this.items,
     required this.appState,
   });
@@ -27,6 +32,90 @@ class _ReadingScreenState extends State<ReadingScreen> {
   void initState() {
     super.initState();
     _pageController = PageController();
+    _checkSavedProgress();
+  }
+
+  String _todayKey() {
+    final now = DateTime.now();
+    return '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+  }
+
+  String get _prefsPrefix => 'progress_${widget.categoryKey}';
+
+  Future<void> _saveProgress() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('${_prefsPrefix}_date', _todayKey());
+    await prefs.setInt('${_prefsPrefix}_index', _currentIndex);
+    final counts = widget.items.map((e) => e.currentCount).toList();
+    await prefs.setString('${_prefsPrefix}_counts', json.encode(counts));
+  }
+
+  Future<void> _clearProgress() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('${_prefsPrefix}_date');
+    await prefs.remove('${_prefsPrefix}_index');
+    await prefs.remove('${_prefsPrefix}_counts');
+  }
+
+  Future<void> _checkSavedProgress() async {
+    final prefs = await SharedPreferences.getInstance();
+    final savedDate = prefs.getString('${_prefsPrefix}_date');
+    final savedIndex = prefs.getInt('${_prefsPrefix}_index') ?? 0;
+    final savedCountsStr = prefs.getString('${_prefsPrefix}_counts');
+
+    // إذا كان يوماً جديداً أو لا يوجد حفظ سابق -> بداية جديدة تلقائياً
+    if (savedDate != _todayKey() || savedCountsStr == null) {
+      await _clearProgress();
+      if (mounted) _resetAll(saveClear: false);
+      return;
+    }
+
+    final List<dynamic> decodedCounts = json.decode(savedCountsStr);
+    final hasAnyProgress =
+        savedIndex > 0 || decodedCounts.any((c) => (c as num) > 0);
+
+    if (!hasAnyProgress || !mounted) return;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => AlertDialog(
+          title: Text('استكمال ${widget.title}'),
+          content: const Text(
+            'لقد بدأت بهذه الأذكار اليوم ولم تُنهها بعد. هل تريد الاستكمال من حيث توقفت أم البدء من جديد؟',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.pop(ctx);
+                _resetAll();
+              },
+              child: const Text('بداية جديدة'),
+            ),
+            FilledButton(
+              onPressed: () {
+                Navigator.pop(ctx);
+                setState(() {
+                  for (int i = 0; i < widget.items.length; i++) {
+                    if (i < decodedCounts.length) {
+                      widget.items[i].currentCount =
+                          (decodedCounts[i] as num).toInt();
+                    }
+                  }
+                  _currentIndex = savedIndex.clamp(0, widget.items.length - 1);
+                });
+                if (_pageController.hasClients) {
+                  _pageController.jumpToPage(_currentIndex);
+                }
+              },
+              child: const Text('استكمال'),
+            ),
+          ],
+        ),
+      );
+    });
   }
 
   @override
@@ -42,6 +131,7 @@ class _ReadingScreenState extends State<ReadingScreen> {
         item.currentCount++;
       });
       widget.appState.recordTasbeeh(1);
+      _saveProgress();
 
       if (item.currentCount == item.repeat) {
         if (_currentIndex < widget.items.length - 1) {
@@ -56,10 +146,14 @@ class _ReadingScreenState extends State<ReadingScreen> {
         } else {
           Future.delayed(const Duration(milliseconds: 450), () {
             if (mounted) {
-              _resetAll();
+              _clearProgress();
+              _resetAll(saveClear: false);
               Navigator.of(context).pushReplacement(
                 MaterialPageRoute(
-                  builder: (_) => CompletionScreen(categoryTitle: widget.title),
+                  builder: (_) => CompletionScreen(
+                    categoryTitle: widget.title,
+                    appState: widget.appState,
+                  ),
                 ),
               );
             }
@@ -73,15 +167,17 @@ class _ReadingScreenState extends State<ReadingScreen> {
     setState(() {
       item.currentCount = 0;
     });
+    _saveProgress();
   }
 
-  void _resetAll() {
+  void _resetAll({bool saveClear = true}) {
     setState(() {
       for (var item in widget.items) {
         item.currentCount = 0;
       }
       _currentIndex = 0;
     });
+    if (saveClear) _clearProgress();
     if (_pageController.hasClients) {
       _pageController.jumpToPage(0);
     }
@@ -121,7 +217,7 @@ class _ReadingScreenState extends State<ReadingScreen> {
               IconButton(
                 tooltip: 'تصفير الكل',
                 icon: const Icon(Icons.refresh),
-                onPressed: _resetAll,
+                onPressed: () => _resetAll(),
               ),
             ],
           ),
@@ -172,7 +268,10 @@ class _ReadingScreenState extends State<ReadingScreen> {
                 child: PageView.builder(
                   controller: _pageController,
                   itemCount: widget.items.length,
-                  onPageChanged: (idx) => setState(() => _currentIndex = idx),
+                  onPageChanged: (idx) {
+                    setState(() => _currentIndex = idx);
+                    _saveProgress();
+                  },
                   itemBuilder: (context, index) {
                     final item = widget.items[index];
                     final isDone = item.currentCount >= item.repeat;
@@ -266,7 +365,13 @@ class _ReadingScreenState extends State<ReadingScreen> {
 
 class CompletionScreen extends StatelessWidget {
   final String categoryTitle;
-  const CompletionScreen({super.key, required this.categoryTitle});
+  final AzkariAppState appState;
+
+  const CompletionScreen({
+    super.key,
+    required this.categoryTitle,
+    required this.appState,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -319,18 +424,59 @@ class CompletionScreen extends StatelessWidget {
                                 height: 1.7,
                               ),
                     ),
-                    const SizedBox(height: 32),
-                    FilledButton.icon(
-                      onPressed: () => Navigator.of(context).pop(),
-                      style: FilledButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 32, vertical: 14),
+                    const SizedBox(height: 30),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: () => Navigator.of(context).pop(),
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                        ),
+                        icon: const Icon(Icons.home_rounded),
+                        label: const Text(
+                          'العودة للرئيسية',
+                          style: TextStyle(
+                              fontSize: 16, fontWeight: FontWeight.bold),
+                        ),
                       ),
-                      icon: const Icon(Icons.home_rounded),
-                      label: const Text(
-                        'العودة للرئيسية',
-                        style: TextStyle(
-                            fontSize: 16, fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.tonalIcon(
+                        onPressed: () {
+                          Navigator.of(context).pushReplacement(
+                            MaterialPageRoute(
+                              builder: (_) => StatsScreen(appState: appState),
+                            ),
+                          );
+                        },
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                        ),
+                        icon: const Icon(Icons.bar_chart_rounded),
+                        label: const Text(
+                          'السجل والإحصائيات',
+                          style: TextStyle(
+                              fontSize: 16, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: () => SystemNavigator.pop(),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.red.shade700,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                        ),
+                        icon: const Icon(Icons.exit_to_app_rounded),
+                        label: const Text(
+                          'إغلاق التطبيق',
+                          style: TextStyle(
+                              fontSize: 16, fontWeight: FontWeight.bold),
+                        ),
                       ),
                     ),
                   ],
