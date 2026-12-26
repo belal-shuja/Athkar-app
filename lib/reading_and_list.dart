@@ -27,6 +27,7 @@ class ReadingScreen extends StatefulWidget {
 class _ReadingScreenState extends State<ReadingScreen> {
   late PageController _pageController;
   int _currentIndex = 0;
+  bool _alreadyCompletedToday = false;
 
   @override
   void initState() {
@@ -41,6 +42,7 @@ class _ReadingScreenState extends State<ReadingScreen> {
   }
 
   String get _prefsPrefix => 'progress_${widget.categoryKey}';
+  String get _completedDateKey => 'completed_${widget.categoryKey}_date';
 
   Future<void> _saveProgress() async {
     final prefs = await SharedPreferences.getInstance();
@@ -57,14 +59,60 @@ class _ReadingScreenState extends State<ReadingScreen> {
     await prefs.remove('${_prefsPrefix}_counts');
   }
 
+  Future<void> _markCompletedToday() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_completedDateKey, _todayKey());
+    _alreadyCompletedToday = true;
+  }
+
   Future<void> _checkSavedProgress() async {
     final prefs = await SharedPreferences.getInstance();
+    final today = _todayKey();
+
+    // التحقق مما إذا كان المستخدم قد أنهى هذه الفئة بالفعل اليوم
+    final completedDate = prefs.getString(_completedDateKey);
+    if (completedDate == today) {
+      _alreadyCompletedToday = true;
+      if (mounted) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          showDialog(
+            context: context,
+            barrierDismissible: false,
+            builder: (ctx) => AlertDialog(
+              title: Text('تم إتمام ${widget.title}'),
+              content: Text(
+                'لقد انتهيت من ${widget.title} اليوم. هل تريد فتحها مرة أخرى؟\n(لن تُحتسب مرة أخرى في السجل)',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    Navigator.of(context).pop();
+                  },
+                  child: const Text('إلغاء'),
+                ),
+                FilledButton(
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    _resetAll(saveClear: true);
+                  },
+                  child: const Text('فتح مرة أخرى'),
+                ),
+              ],
+            ),
+          );
+        });
+      }
+      return;
+    }
+
     final savedDate = prefs.getString('${_prefsPrefix}_date');
     final savedIndex = prefs.getInt('${_prefsPrefix}_index') ?? 0;
     final savedCountsStr = prefs.getString('${_prefsPrefix}_counts');
 
     // إذا كان يوماً جديداً أو لا يوجد حفظ سابق -> بداية جديدة تلقائياً
-    if (savedDate != _todayKey() || savedCountsStr == null) {
+    if (savedDate != today || savedCountsStr == null) {
       await _clearProgress();
       if (mounted) _resetAll(saveClear: false);
       return;
@@ -130,7 +178,10 @@ class _ReadingScreenState extends State<ReadingScreen> {
       setState(() {
         item.currentCount++;
       });
-      widget.appState.recordTasbeeh(1);
+      // لا يُحتسب في السجل مرة أخرى إذا كانت الفئة قد أُتمّت بالفعل اليوم
+      if (!_alreadyCompletedToday) {
+        widget.appState.recordTasbeeh(1);
+      }
       _saveProgress();
 
       if (item.currentCount == item.repeat) {
@@ -144,9 +195,10 @@ class _ReadingScreenState extends State<ReadingScreen> {
             }
           });
         } else {
-          Future.delayed(const Duration(milliseconds: 450), () {
+          Future.delayed(const Duration(milliseconds: 450), () async {
+            await _markCompletedToday();
+            await _clearProgress();
             if (mounted) {
-              _clearProgress();
               _resetAll(saveClear: false);
               Navigator.of(context).pushReplacement(
                 MaterialPageRoute(
@@ -356,7 +408,7 @@ class _ReadingScreenState extends State<ReadingScreen> {
                                           ? Icons.check_circle
                                           : Icons.touch_app),
                                       label: Text(
-                                        '${item.currentCount} / ${item.repeat}',
+                                        '${item.currentCount} /${item.repeat}',
                                         style: const TextStyle(
                                             fontSize: 18,
                                             fontWeight: FontWeight.bold),
@@ -443,69 +495,4 @@ class CompletionScreen extends StatelessWidget {
                                 height: 1.7,
                               ),
                     ),
-                    const SizedBox(height: 30),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton.icon(
-                        onPressed: () => Navigator.of(context).pop(),
-                        style: FilledButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                        ),
-                        icon: const Icon(Icons.home_rounded),
-                        label: const Text(
-                          'العودة للرئيسية',
-                          style: TextStyle(
-                              fontSize: 16, fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton.tonalIcon(
-                        onPressed: () {
-                          Navigator.of(context).pushReplacement(
-                            MaterialPageRoute(
-                              builder: (_) => StatsScreen(appState: appState),
-                            ),
-                          );
-                        },
-                        style: FilledButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                        ),
-                        icon: const Icon(Icons.bar_chart_rounded),
-                        label: const Text(
-                          'السجل والإحصائيات',
-                          style: TextStyle(
-                              fontSize: 16, fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        onPressed: () => SystemNavigator.pop(),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.red.shade700,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                        ),
-                        icon: const Icon(Icons.exit_to_app_rounded),
-                        label: const Text(
-                          'إغلاق التطبيق',
-                          style: TextStyle(
-                              fontSize: 16, fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-// END OF FILE
+                    const SizedBox(height: 3
