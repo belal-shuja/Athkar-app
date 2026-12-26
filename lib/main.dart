@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'home_and_stats.dart';
 import 'notifications_service.dart';
@@ -393,23 +394,43 @@ class _SplashWelcomeScreenState extends State<SplashWelcomeScreen> {
               ),
             ),
             Positioned(
-              bottom: 32,
+              bottom: 24,
               left: 24,
               right: 24,
-              child: Center(
-                child: FilledButton.icon(
-                  onPressed: _goToHome,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF1B5E20).withOpacity(0.9),
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 28, vertical: 12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  FilledButton.icon(
+                    onPressed: _goToHome,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFF1B5E20).withOpacity(0.9),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 28, vertical: 12),
+                    ),
+                    icon: const Icon(Icons.arrow_back_rounded),
+                    label: const Text(
+                      'دخول التطبيق',
+                      style:
+                          TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    ),
                   ),
-                  icon: const Icon(Icons.arrow_back_rounded),
-                  label: const Text(
-                    'دخول التطبيق',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  const SizedBox(height: 10),
+                  FutureBuilder<PackageInfo>(
+                    future: PackageInfo.fromPlatform(),
+                    builder: (context, snapshot) {
+                      if (!snapshot.hasData) return const SizedBox.shrink();
+                      final info = snapshot.data!;
+                      return Text(
+                        'الإصدار v${info.version} (${info.buildNumber})',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: const Color(0xFF1B5E20).withOpacity(0.7),
+                        ),
+                      );
+                    },
                   ),
-                ),
+                ],
               ),
             ),
           ],
