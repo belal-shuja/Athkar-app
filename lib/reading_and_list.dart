@@ -275,12 +275,31 @@ class _ReadingScreenState extends State<ReadingScreen> {
                   itemBuilder: (context, index) {
                     final item = widget.items[index];
                     final isDone = item.currentCount >= item.repeat;
+                    final progress = item.repeat > 0
+                        ? (item.currentCount / item.repeat).clamp(0.0, 1.0)
+                        : 0.0;
+                    final isDark =
+                        Theme.of(context).brightness == Brightness.dark;
+                    final baseCardColor = Theme.of(context).cardColor;
+                    final doneCardColor = isDark
+                        ? Colors.green.shade900.withOpacity(0.55)
+                        : Colors.green.shade200;
+                    final cardBgColor = item.currentCount == 0
+                        ? baseCardColor
+                        : Color.lerp(
+                            isDark
+                                ? Colors.green.shade900.withOpacity(0.18)
+                                : Colors.green.shade50,
+                            doneCardColor,
+                            progress,
+                          );
 
                     return GestureDetector(
                       onTap: () => _incrementDhikr(item),
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
                         child: Card(
+                          color: cardBgColor,
                           elevation: 0,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(20),
