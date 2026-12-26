@@ -459,4 +459,199 @@ class ManageCustomDuasScreen extends StatelessWidget {
     showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text(existing == null ? 'إضافة ذكر جديد' : 'تعديل الذكر'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (existing == null) ...[
+                  DropdownButtonFormField<String>(
+                    value: selectedCategory,
+                    decoration: const InputDecoration(
+                      labelText: 'القائمة (أين يُضاف؟)',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: const [
+                      DropdownMenuItem(
+                          value: 'morning', child: Text('أذكار الصباح')),
+                      DropdownMenuItem(
+                          value: 'evening', child: Text('أذكار المساء')),
+                    ],
+                    onChanged: (val) {
+                      if (val != null) {
+                        setDialogState(() => selectedCategory = val);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                TextField(
+                  controller: textCtrl,
+                  maxLines: 4,
+                  decoration: const InputDecoration(
+                    labelText: 'نص الذكر أو الدعاء',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: repeatCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'عدد التكرار',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('إلغاء')),
+            FilledButton(
+              onPressed: () {
+                final text = textCtrl.text.trim();
+                final rep = int.tryParse(repeatCtrl.text) ?? 1;
+                if (text.isNotEmpty) {
+                  if (existing == null) {
+                    appState.addDhikr(
+                        selectedCategory, text, rep > 0 ? rep : 1);
+                  } else {
+                    appState.editDhikr(
+                        selectedCategory, existing.id, text, rep > 0 ? rep : 1);
+                  }
+                  Navigator.pop(ctx);
+                }
+              },
+              child: const Text('حفظ'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildReorderableTab({
+    required BuildContext context,
+    required String category,
+    required List<DhikrItem> items,
+    required Function(int, int) onReorder,
+  }) {
+    if (items.isEmpty) {
+      return const Center(
+        child: Text('لا توجد أذكار في هذه القائمة حالياً.',
+            style: TextStyle(fontSize: 16)),
+      );
+    }
+
+    return ReorderableListView.builder(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 85),
+      itemCount: items.length,
+      onReorder: onReorder,
+      itemBuilder: (context, index) {
+        final item = items[index];
+        return Card(
+          key: ValueKey(item.id),
+          margin: const EdgeInsets.symmetric(vertical: 5),
+          child: ListTile(
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            leading: CircleAvatar(
+              radius: 14,
+              child: Text('${index + 1}', style: const TextStyle(fontSize: 12)),
+            ),
+            title: Text(
+              item.text,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 15, height: 1.5),
+            ),
+            subtitle: Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text('التكرار: ${item.repeat}'),
+            ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip: 'تعديل',
+                  icon: const Icon(Icons.edit_outlined, size: 20),
+                  onPressed: () => _showAddOrEditDialog(
+                    context,
+                    initialCategory: category,
+                    existing: item,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'حذف',
+                  icon: const Icon(Icons.delete_outline,
+                      color: Colors.red, size: 20),
+                  onPressed: () => appState.deleteDhikr(category, item.id),
+                ),
+                ReorderableDragStartListener(
+                  index: index,
+                  child: const Padding(
+                    padding: EdgeInsets.all(6.0),
+                    child: Icon(Icons.drag_handle, color: Colors.grey),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: appState,
+      builder: (context, _) {
+        return DefaultTabController(
+          length: 2,
+          child: Builder(
+            builder: (tabContext) => Scaffold(
+              appBar: AppBar(
+                title: const Text('إدارة وترتيب الأذكار'),
+                bottom: const TabBar(
+                  tabs: [
+                    Tab(text: 'أذكار الصباح'),
+                    Tab(text: 'أذكار المساء'),
+                  ],
+                ),
+              ),
+              floatingActionButton: FloatingActionButton.extended(
+                onPressed: () {
+                  final idx = DefaultTabController.of(tabContext).index;
+                  final currentCat = idx == 0 ? 'morning' : 'evening';
+                  _showAddOrEditDialog(context, initialCategory: currentCat);
+                },
+                icon: const Icon(Icons.add),
+                label: const Text('إضافة ذكر'),
+              ),
+              body: TabBarView(
+                children: [
+                  _buildReorderableTab(
+                    context: context,
+                    category: 'morning',
+                    items: appState.morningAzkar,
+                    onReorder: appState.reorderMorningAzkar,
+                  ),
+                  _buildReorderableTab(
+                    context: context,
+                    category: 'evening',
+                    items: appState.eveningAzkar,
+                    onReorder: appState.reorderEveningAzkar,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
