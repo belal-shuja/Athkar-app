@@ -495,4 +495,4 @@ class CompletionScreen extends StatelessWidget {
                                 height: 1.7,
                               ),
                     ),
-                    const SizedBox(height: 3
+                    const SizedBox(height: 30),
