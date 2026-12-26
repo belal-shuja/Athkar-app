@@ -3,6 +3,8 @@ on:
   workflow_dispatch:
   push:
     branches: [ main, master ]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -36,3 +38,10 @@ jobs:
         with:
           name: athkari-v${{ github.run_number }}
           path: build/app/outputs/flutter-apk/athkari-v${{ github.run_number }}.apk
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Athkari v1.0.${{ github.run_number }}
+          files: build/app/outputs/flutter-apk/athkari-v${{ github.run_number }}.apk
+          body: "إصدار تلقائي من تطبيق أذكاري (رقم البناء ${{ github.run_number }})."
