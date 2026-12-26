@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'main.dart';
 import 'reading_and_list.dart';
+import 'khatm_quran_screen.dart';
 
 // ==========================================
 // 1. الشاشة الرئيسية (HomeScreen)
