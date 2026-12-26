@@ -143,6 +143,22 @@ class HomeScreen extends StatelessWidget {
               const SizedBox(height: 12),
 
               _CategoryCard(
+                title: 'دعاء ختم القرآن',
+                subtitle: 'النص الكامل مع إمكانية تكبير الخط والمشاركة',
+                icon: Icons.menu_book_rounded,
+                color: Colors.teal.shade700,
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => KhatmQuranScreen(appState: appState),
+                    ),
+                  );
+                },
+              ),
+              const SizedBox(height: 12),
+              
+              _CategoryCard(
                 title: 'إدارة وترتيب الأذكار',
                 subtitle: 'تعديل وترتيب وإضافة أذكار الصباح والمساء',
                 icon: Icons.reorder_rounded,
