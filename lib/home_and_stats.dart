@@ -113,6 +113,7 @@ class HomeScreen extends StatelessWidget {
                     MaterialPageRoute(
                       builder: (_) => ReadingScreen(
                         title: 'أذكار الصباح',
+                        categoryKey: 'morning',
                         items: appState.morningAzkar,
                         appState: appState,
                       ),
@@ -133,6 +134,7 @@ class HomeScreen extends StatelessWidget {
                     MaterialPageRoute(
                       builder: (_) => ReadingScreen(
                         title: 'أذكار المساء',
+                        categoryKey: 'evening',
                         items: appState.eveningAzkar,
                         appState: appState,
                       ),
