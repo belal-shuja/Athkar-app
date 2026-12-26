@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'main.dart';
 import 'reading_and_list.dart';
 import 'khatm_quran_screen.dart';
+import 'package:flutter/services.dart';
 
 // ==========================================
 // 1. الشاشة الرئيسية (HomeScreen)
@@ -51,6 +52,32 @@ class _HomeScreenState extends State<HomeScreen> {
       builder: (context, _) {
         return Scaffold(
           appBar: AppBar(
+            leading: IconButton(
+              tooltip: 'إغلاق التطبيق',
+              icon: const Icon(Icons.exit_to_app_rounded),
+              onPressed: () {
+                showDialog(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: const Text('إغلاق التطبيق'),
+                    content: const Text('هل تريد إغلاق التطبيق بالفعل؟'),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: const Text('إلغاء'),
+                      ),
+                      FilledButton(
+                        onPressed: () => SystemNavigator.pop(),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: Colors.red.shade700,
+                        ),
+                        child: const Text('خروج'),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
             title: const Text('أذكاري',
                 style: TextStyle(fontWeight: FontWeight.bold)),
             centerTitle: true,
