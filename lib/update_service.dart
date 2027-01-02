@@ -8,7 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class UpdateService {
-  static const String _repoOwner = 'belal-shuja';
+  static const String _repoOwner = 'athkari-app-ba';
   static const String _repoName = 'Athkar-app';
 
   static Future<void> checkForUpdates(BuildContext context) async {
